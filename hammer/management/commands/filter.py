@@ -16,14 +16,24 @@ logger = getLogger(__name__)
 
 
 def insert_rule(script: str, header: str, value: str, folder: str) -> str:
-    """Return script with the rule first after its requires, unless already present."""
+    """Return script with the rule first after its requires, unless already present.
+
+    Require fileinto only when missing, dropping repeated require lines left by earlier runs.
+    """
     rule = 'if header :contains "%s" "%s" { fileinto "%s"; stop; }\n' % (header, value, folder)
-    if rule in script:
-        return script
-    # Sieve demands require before any other command; repeating one is harmless
     body = sub(r'\A(?:\s*(?:#[^\n]*\n|require\s[^;]*;))*\s*', '', script, count=1)
-    requires = len(script) - len(body)
-    return f'require "fileinto";\n{script[:requires]}{rule}{body}'
+    lines = script[: len(script) - len(body)].splitlines(keepends=True)
+    head = ''.join(
+        line
+        for index, line in enumerate(lines)
+        if not line.startswith('require') or line not in lines[:index]
+    )
+    return (
+        ('' if '"fileinto"' in head else 'require "fileinto";\n')
+        + head
+        + ('' if rule in body else rule)
+        + body
+    )
 
 
 @sieve_session()
