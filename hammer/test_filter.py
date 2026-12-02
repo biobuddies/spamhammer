@@ -25,9 +25,13 @@ RULE = 'if header :contains "Received" "mta.exacttarget.com" { fileinto "Junk"; 
         ('', f'require "fileinto";\n{RULE}'),
         (
             '# Roundcube\nrequire ["fileinto"];\nif true { keep; }\n',
-            f'require "fileinto";\n# Roundcube\nrequire ["fileinto"];\n{RULE}if true {{ keep; }}\n',
+            f'# Roundcube\nrequire ["fileinto"];\n{RULE}if true {{ keep; }}\n',
         ),
         (f'require "fileinto";\n{RULE}', f'require "fileinto";\n{RULE}'),
+        (
+            f'require "fileinto";\nrequire "fileinto";\n# USER\nrequire "fileinto";\n{RULE}',
+            f'require "fileinto";\n# USER\n{RULE}',
+        ),
     ),
 )
 def test_insert_rule(script: str, updated: str) -> None:
