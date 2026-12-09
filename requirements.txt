@@ -34,7 +34,7 @@ coverage==7.17.0
     # via pytest-cov
 cssbeautifier==2.0.3
     # via djlint
-django==6.1.2
+django==6.1.4
     # via spamhammer (pyproject.toml)
 django-upgrade==1.33.0
     # via spamhammer (pyproject.toml)
