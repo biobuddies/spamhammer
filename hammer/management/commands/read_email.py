@@ -6,6 +6,7 @@ from email import message_from_bytes, policy
 from email.message import EmailMessage
 from html import unescape
 from re import sub
+from typing import cast
 
 from aioimaplib import IMAP4_SSL
 from django.core.management.base import BaseCommand, CommandParser
@@ -26,8 +27,7 @@ def render_text(message: EmailMessage) -> str:
 
 def describe_email(raw: bytes) -> str:
     """Head the rendered text with Date and Subject."""
-    message = message_from_bytes(raw, policy=policy.default)
-    assert isinstance(message, EmailMessage)
+    message = cast('EmailMessage', message_from_bytes(raw, policy=policy.default))
     return f'Date: {message["Date"]}\nSubject: {message["Subject"]}\n\n{render_text(message)}'
 
 
@@ -37,21 +37,11 @@ async def read_email(
 ) -> list[str]:
     """Peek at matches so they stay unread; IMAP dates are inclusive SINCE, exclusive BEFORE."""
     await imap.select(f'"{folder}"')
-    numbers = (
-        (
-            await imap.uid_search(
-                'FROM',
-                f'"{sender}"',
-                'SINCE',
-                since.strftime('%d-%b-%Y'),
-                'BEFORE',
-                before.strftime('%d-%b-%Y'),
-            )
-        )
-        .lines[0]
-        .decode()
-        .split()
+    since_text, before_text = (day.strftime('%d-%b-%Y') for day in (since, before))
+    search = await imap.uid_search(
+        'FROM', f'"{sender}"', 'SINCE', since_text, 'BEFORE', before_text
     )
+    numbers = search.lines[0].decode().split()
     if not numbers:
         return []
     fetched = await imap.uid('FETCH', ','.join(numbers), 'BODY.PEEK[]')
