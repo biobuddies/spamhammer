@@ -17,7 +17,7 @@ from sievelib.parser import Parser
 from hammer.management.commands import filter as filter_command
 from hammer.management.commands.filter import check_folder, filter_matches, insert_rule
 
-RULE = 'if header :contains "Received" "mta.exacttarget.com" { fileinto "Junk"; stop; }\n'
+RULE = 'if header :contains "Received" "mta.exacttarget.com" { fileinto "Spam"; stop; }\n'
 
 
 @mark.parametrize(
@@ -32,7 +32,7 @@ RULE = 'if header :contains "Received" "mta.exacttarget.com" { fileinto "Junk"; 
     ),
 )
 def test_insert_rule(script: str, updated: str) -> None:
-    assert insert_rule(script, 'Received', 'mta.exacttarget.com', 'Junk') == updated
+    assert insert_rule(script, 'Received', 'mta.exacttarget.com', 'Spam') == updated
 
 
 def test_filter_off(caplog: LogCaptureFixture, monkeypatch: MonkeyPatch) -> None:
@@ -61,7 +61,7 @@ def test_filter_surfaces_failed_writes(
         call_command('filter', 'From', 'unchartedvalues.com')
     script = (
         'require "fileinto";\n'
-        'if header :contains "From" "unchartedvalues.com" { fileinto "Junk"; stop; }\n'
+        'if header :contains "From" "unchartedvalues.com" { fileinto "Spam"; stop; }\n'
     )
     assert (
         sent()
@@ -115,7 +115,7 @@ def test_filter_requires_folder(monkeypatch: MonkeyPatch) -> None:
     )
     monkeypatch.setattr(filter_command, 'update_script', update := AsyncMock())
     with raises(CommandError, match='STATUS NO'):
-        call_command('filter', 'From', 'unchartedvalues.com', '--folder=Junk')
+        call_command('filter', 'From', 'unchartedvalues.com', '--folder=Spam')
     update.assert_not_called()
 
 
