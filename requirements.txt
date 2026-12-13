@@ -18,22 +18,33 @@ attrs==26.1.0
     # via aiohttp
 basedpyright==1.40.2
     # via spamhammer (pyproject.toml)
+beautifulsoup4==4.15.0
+    # via
+    #   markdownify
+    #   markitdown
 binaryornot==0.6.0
     # via cookiecutter
 certifi==2026.10.23
-    # via requests
+    # via
+    #   markitdown
+    #   requests
 charset-normalizer==3.5.2
-    # via requests
+    # via
+    #   markitdown
+    #   requests
 click==8.5.0
     # via
     #   cookiecutter
     #   djlint
+    #   magika
 cookiecutter==2.7.1
     # via spamhammer (pyproject.toml)
 coverage==7.17.0
     # via pytest-cov
 cssbeautifier==2.0.3
     # via djlint
+defusedxml==0.7.1
+    # via markitdown
 django==6.1.4
     # via spamhammer (pyproject.toml)
 django-upgrade==1.33.0
@@ -46,6 +57,8 @@ editorconfig==0.17.1
     #   jsbeautifier
 fastjsonschema==2.22.2
     # via validate-pyproject
+flatbuffers==26.12.11
+    # via onnxruntime
 frozenlist==1.8.0
     # via
     #   aiohttp
@@ -68,8 +81,14 @@ jsbeautifier==2.0.3
     #   djlint
 json5==0.17.3
     # via djlint
+magika==1.0.3
+    # via markitdown
 markdown-it-py==4.2.0
     # via rich
+markdownify==1.2.4
+    # via markitdown
+markitdown==0.1.10
+    # via spamhammer (pyproject.toml)
 markupsafe==3.0.4
     # via jinja2
 mdurl==0.1.2
@@ -80,8 +99,13 @@ multidict==7.2.1
     #   yarl
 nodejs-wheel-binaries==24.19.0
     # via basedpyright
+numpy==2.5.5
+    # via onnxruntime
+onnxruntime==1.32.0
+    # via magika
 packaging==26.3
     # via
+    #   onnxruntime
     #   pytest
     #   validate-pyproject
 pathspec==1.1.1
@@ -98,6 +122,8 @@ propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
+protobuf==7.37.0
+    # via onnxruntime
 pygments==2.21.0
     # via
     #   pytest
@@ -125,7 +151,9 @@ pyyaml==6.0.3
 regex==2026.9.29
     # via djlint
 requests==2.34.2
-    # via cookiecutter
+    # via
+    #   cookiecutter
+    #   markitdown
 rich==15.0.0
     # via cookiecutter
 ruamel-yaml==0.19.1
@@ -140,6 +168,8 @@ sievelib==1.6.0
     # via spamhammer (pyproject.toml)
 six==1.17.0
     # via python-dateutil
+soupsieve==4.1.5
+    # via beautifulsoup4
 sqlparse==0.6.0
     # via django
 styleforce==2026.41.1
@@ -154,6 +184,7 @@ typing-extensions==4.16.0
     # via
     #   aiohttp
     #   aiosignal
+    #   beautifulsoup4
     #   djlint
     #   sievelib
 typos==1.51.1
