@@ -49,13 +49,13 @@ def make_imap(domain: str = 'news.unchartedvalues.com') -> AsyncMock:
 def test_sweep_scope(domain: str, sequence: str, count: int, dry_run: bool) -> None:
     imap = make_imap(domain)
     assert (
-        run(unwrap(sweep)(imap, f'contact@{domain}', dry_run=dry_run, folder='Junk')).total()
+        run(unwrap(sweep)(imap, f'contact@{domain}', dry_run=dry_run, folder='Spam')).total()
         == count
     )
     assert imap.uid.await_count == (1 if dry_run else 2)
-    imap.status.assert_awaited_once_with('"Junk"', '(UIDVALIDITY)')
+    imap.status.assert_awaited_once_with('"Spam"', '(UIDVALIDITY)')
     if not dry_run:
-        assert imap.uid.await_args_list[1].args == ('MOVE', sequence, '"Junk"')
+        assert imap.uid.await_args_list[1].args == ('MOVE', sequence, '"Spam"')
 
 
 @mark.parametrize(
@@ -70,7 +70,7 @@ def test_sweep_failure(failure: str, dry_run: bool) -> None:
         responses[1] = CommandError('UID MOVE NO')
     imap.uid.side_effect = responses
     with raises(CommandError):
-        run(unwrap(sweep)(imap, 'contact@news.unchartedvalues.com', dry_run=dry_run, folder='Junk'))
+        run(unwrap(sweep)(imap, 'contact@news.unchartedvalues.com', dry_run=dry_run, folder='Spam'))
     assert imap.uid.await_count == (2 if failure == 'move' else 0)
 
 
@@ -92,7 +92,7 @@ def test_sweep_empty() -> None:
     imap = make_imap()
     imap.uid_search.return_value = Response('OK', [b''])
     assert (
-        run(unwrap(sweep)(imap, 'contact@news.unchartedvalues.com', dry_run=False, folder='Junk'))
+        run(unwrap(sweep)(imap, 'contact@news.unchartedvalues.com', dry_run=False, folder='Spam'))
         == Counter()
     )
     imap.uid.assert_not_awaited()
@@ -124,7 +124,7 @@ def test_sweep_output(capsys: CaptureFixture[str], domain: str, dry_run: bool) -
     suffix = ': Sender@, Other@' if domain.count('.') >= 2 else ''
     assert (
         capsys.readouterr().out
-        == f'{"Would move" if dry_run else "Moved"} 3 messages from {scope} to Junk{suffix}\n'
+        == f'{"Would move" if dry_run else "Moved"} 3 messages from {scope} to Spam{suffix}\n'
     )
 
 

@@ -77,7 +77,7 @@ class Command(BaseCommand):
         parser.add_argument('header', help='e.g. Received')
         parser.add_argument('value', help='e.g. mta.exacttarget.com')
         parser.add_argument('--dry-run', action='store_true', help='count INBOX matches only')
-        parser.add_argument('--folder', default='Junk', help='must already exist')
+        parser.add_argument('--folder', default='Spam', help='must already exist')
         parser.add_argument(
             '--move-existing', action='store_true', help='also move matching INBOX mail'
         )
