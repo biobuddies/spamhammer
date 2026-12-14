@@ -74,40 +74,78 @@ def test_json_session_logs_each_request_once(
     ] == [INFO]
 
 
-def test_report_submits_raw_message(caplog: LogCaptureFixture, monkeypatch: MonkeyPatch) -> None:
+PHISH = (
+    b'From: contact@news.unchartedvalues.com\r\nContent-Type: text/html\r\n\r\n'
+    b'<a href="https://phish.example/login">Act now</a>'
+)
+
+
+@mark.parametrize(
+    ('message', 'phish', 'expected'),
+    (
+        (
+            b'From: contact@news.unchartedvalues.com\r\n\r\nAct now',
+            False,
+            [
+                (
+                    'email',
+                    'Unsolicited',
+                    'From: contact@news.unchartedvalues.com\r\n\r\nAct now',
+                    'spam',
+                )
+            ],
+        ),
+        (
+            PHISH,
+            True,
+            [
+                ('email', 'Phishing', PHISH.decode(), 'phish'),
+                ('url', 'Phishing', 'https://phish.example/login', 'phish'),
+            ],
+        ),
+    ),
+)
+def test_report_submits_raw_message(
+    caplog: LogCaptureFixture,
+    expected: list[tuple[str, str, str, str]],
+    message: bytes,
+    monkeypatch: MonkeyPatch,
+    phish: bool,
+) -> None:
     submissions = []
 
     async def list_submissions(_request: web.Request) -> web.Response:
         return web.json_response([])
 
-    async def add_email(request: web.Request) -> web.Response:
-        submissions.append(await request.json())
+    async def add(request: web.Request) -> web.Response:
+        submissions.append((request.match_info['kind'], await request.json()))
         return web.json_response({'id': 'abc'})
 
     application = web.Application()
     application.router.add_get('/submissions/list', list_submissions)
-    application.router.add_post('/submissions/add/email', add_email)
+    application.router.add_post('/submissions/add/{kind}', add)
 
     async def submit() -> None:
         async with TestServer(application) as server:
             await json_session('SPAMHAUS_API_KEY', str(server.make_url('/')), 'submissions/list')(
                 unwrap(report)
-            )(
-                'contact@news.unchartedvalues.com',
-                b'From: contact@news.unchartedvalues.com\r\n\r\nAct now',
-            )
+            )('contact@news.unchartedvalues.com', message, phish=phish)
 
     monkeypatch.setenv('SPAMHAUS_API_KEY', 'key')
     with caplog.at_level(INFO):
         run(submit())
     assert submissions == [
-        {
-            'reason': 'Unsolicited email from contact@news.unchartedvalues.com',
-            'source': {'object': 'From: contact@news.unchartedvalues.com\r\n\r\nAct now'},
-            'threat_type': 'spam',
-        }
+        (
+            kind,
+            {
+                'reason': f'{adjective} email from contact@news.unchartedvalues.com',
+                'source': {'object': source},
+                'threat_type': threat_type,
+            },
+        )
+        for kind, adjective, source, threat_type in expected
     ]
-    assert 'Spamhaus abc' in caplog.text
+    assert 'Spamhaus email abc' in caplog.text
 
 
 @mark.parametrize('include_match', (True, False))
@@ -132,14 +170,16 @@ def test_report_waits_only_for_matches(message: bytes | None, monkeypatch: Monke
         hammer, 'sleep', wait := AsyncMock(side_effect=lambda _seconds: events.append('wait'))
     )
     monkeypatch.setattr(
-        hammer, 'report', report := AsyncMock(side_effect=lambda *_args: events.append('report'))
+        hammer,
+        'report',
+        report := AsyncMock(side_effect=lambda *_args, **_kwargs: events.append('report')),
     )
     assert run(hammer.report_after_delay('contact@news.unchartedvalues.com', 'Solar', 7)) == (
         message,
         None,
     )
     fetch.assert_awaited_once_with('contact@news.unchartedvalues.com', 'Solar')
-    report.assert_awaited_once_with('contact@news.unchartedvalues.com', message)
+    report.assert_awaited_once_with('contact@news.unchartedvalues.com', message, phish=False)
     assert events == (['wait', 'report'] if message else ['report'])
     if message:
         wait.assert_awaited_once_with(7)
@@ -208,5 +248,5 @@ def test_fetch_spam_rejects_imap_failures(operation: str) -> None:
 
 
 def test_read_email_urls_accepts_submission(monkeypatch: MonkeyPatch) -> None:
-    monkeypatch.setenv('SPAMHAMMER_EMAIL_URLS', 'imaps://a:b@c, submit://d')
-    assert [url.scheme for url in read_email_urls()] == ['imaps', 'submit']
+    monkeypatch.setenv('SPAMHAMMER_EMAIL_URLS', 'imaps://a:b@c, smtps://d')
+    assert [url.scheme for url in read_email_urls()] == ['imaps', 'smtps']
