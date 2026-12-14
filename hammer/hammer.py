@@ -1,4 +1,4 @@
-"""Connect to mail servers and report spam to Spamhaus."""
+"""Connect to mail servers and report spam and phishing to Spamhaus."""
 
 from asyncio import StreamReader, StreamWriter, get_running_loop, open_connection, sleep
 from base64 import b64encode
@@ -25,6 +25,8 @@ from aiohttp import (
 from aioimaplib import IMAP4_SSL, Response
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management.base import CommandError
+
+from hammer.platforms import extract_links
 
 logger = getLogger(__name__)
 type Json = dict[str, Any]
@@ -65,7 +67,7 @@ class ImapClient(IMAP4_SSL):
 def read_email_urls() -> list[ParseResult]:
     """Parse SPAMHAMMER_EMAIL_URLS, delimited by commas and/or whitespace; [] when off.
 
-    The first serves IMAP and ManageSieve; any others must be submit:// for SMTP submission.
+    The first serves IMAP and ManageSieve; any others must be smtps:// for SMTP submission.
     """
     urls = environ.get('SPAMHAMMER_EMAIL_URLS', 'off')
     match [urlparse(url) for url in split(r'[\s,]+', urls) if url]:
@@ -74,10 +76,10 @@ def read_email_urls() -> list[ParseResult]:
         case [parsed] if parsed.geturl().startswith('off'):
             logger.info('SPAMHAMMER_EMAIL_URLS off')
             return []
-        case [_, *others] as parsed if all(other.scheme == 'submit' for other in others):
+        case [_, *others] as parsed if all(other.scheme == 'smtps' for other in others):
             return parsed
         case _:
-            raise NotImplementedError('SPAMHAMMER_EMAIL_URLS past the first must be submit://')
+            raise NotImplementedError('SPAMHAMMER_EMAIL_URLS past the first must be smtps://')
 
 
 def read_email_url() -> ParseResult | None:
@@ -289,30 +291,40 @@ async def fetch_spam(imap: IMAP4_SSL, sender: str, subject: str) -> bytes | None
 
 
 @json_session('SPAMHAUS_API_KEY', 'https://submit.spamhaus.org/portal/api/v1/', 'submissions/list')
-async def report(session: ClientSession, sender: str, message: bytes | None) -> Json:
-    """Submit the raw message, if any, to Spamhaus as spam; 208 means already reported."""
+async def report(
+    session: ClientSession, sender: str, message: bytes | None, *, phish: bool = False
+) -> Json:
+    """Submit the raw message, if any, then any phishing links; 208 means already reported."""
     if message is None:
         logger.info('No INBOX message matches')
         return {}
-    async with session.post(
-        'submissions/add/email',
-        json={
-            'reason': f'Unsolicited email from {sender}',
-            'source': {'object': message.decode(errors='replace')},
-            'threat_type': 'spam',
-        },
-    ) as response:
-        submission = await response.json()
-    logger.info('Spamhaus %s', submission.get('id', response.status))
+
+    async def submit(kind: str, source: str) -> Json:
+        async with session.post(
+            f'submissions/add/{kind}',
+            json={
+                'reason': f'{"Phishing" if phish else "Unsolicited"} email from {sender}',
+                'source': {'object': source},
+                # lookup/threats-types lists phish and spam for both email and url
+                'threat_type': 'phish' if phish else 'spam',
+            },
+        ) as response:
+            submission = await response.json()
+        logger.info('Spamhaus %s %s', kind, submission.get('id', response.status))
+        return submission
+
+    submission = await submit('email', message.decode(errors='replace'))
+    for link in extract_links(message) if phish else ():
+        await submit('url', link)
     return submission
 
 
 async def report_after_delay(
-    sender: str, subject: str, delay_seconds: int
+    sender: str, subject: str, delay_seconds: int, *, phish: bool = False
 ) -> tuple[bytes | None, Json]:
     """Wait asynchronously before reporting a matching message; return it and the submission."""
     message = await fetch_spam(sender, subject)
     if message:
         logger.info('Reporting in %d seconds', delay_seconds)
         await sleep(delay_seconds)
-    return message, await report(sender, message)
+    return message, await report(sender, message, phish=phish)
