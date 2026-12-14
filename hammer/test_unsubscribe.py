@@ -1,6 +1,7 @@
 """Exercise one-click header parsing and HTTP requests without contacting a sender."""
 
 from asyncio import run
+from collections import Counter
 from pathlib import Path
 from re import findall
 from unittest.mock import AsyncMock, patch
@@ -108,6 +109,7 @@ def test_unsubscribe_dry_run(capsys: CaptureFixture[str]) -> None:
             'hammer.management.commands.unsubscribe.fetch_email', new=AsyncMock(return_value=raw)
         ) as fetch,
         patch('hammer.management.commands.unsubscribe.ClientSession') as session,
+        patch('hammer.management.commands.unsubscribe.sweep', new=AsyncMock(return_value=None)),
     ):
         call_command('unsubscribe', 'campaigns@spoton.marketing Goorsha', dry_run=True)
     fetch.assert_awaited_once_with('campaigns@spoton.marketing', 'Goorsha')
@@ -129,6 +131,7 @@ def test_unsubscribe_sweeps_regardless_of_result(accepted: bool) -> None:
                 else AsyncMock(side_effect=CommandError('Failed'))
             ),
         ),
+        patch('hammer.management.commands.unsubscribe.sweep', new=AsyncMock(return_value=None)),
         patch(
             'hammer.management.commands.sweep.sweep', new=AsyncMock(return_value=None)
         ) as cleanup,
@@ -139,3 +142,42 @@ def test_unsubscribe_sweeps_regardless_of_result(accepted: bool) -> None:
             with raises(CommandError, match='Failed'):
                 call_command('unsubscribe', 'campaigns@spoton.marketing Goorsha')
     cleanup.assert_awaited_once_with('campaigns@spoton.marketing', dry_run=False, folder='Trash')
+
+
+def test_unsubscribe_scope_senders(capsys: CaptureFixture[str]) -> None:
+    async def respond(sender: str, _subject: str, _dry_run: bool) -> str:
+        if sender.startswith('noreply@'):
+            raise CommandError('No one-click')
+        return f'Accepted {sender}'
+
+    with (
+        patch(
+            'hammer.management.commands.unsubscribe.sweep',
+            new=AsyncMock(
+                return_value=Counter({
+                    'do_not_reply@email.meta.com': 1,
+                    'notification@email.meta.com': 2,
+                    'noreply@email.meta.com': 3,
+                })
+            ),
+        ),
+        patch(
+            'hammer.management.commands.unsubscribe.unsubscribe', new=AsyncMock(side_effect=respond)
+        ) as request,
+        patch(
+            'hammer.management.commands.unsubscribe.sweep_summary',
+            new=AsyncMock(return_value='Moved'),
+        ),
+    ):
+        call_command('unsubscribe', 'Do_Not_Reply@email.meta.com')
+    assert [call.args[0] for call in request.await_args_list] == [
+        'Do_Not_Reply@email.meta.com',
+        'noreply@email.meta.com',
+        'notification@email.meta.com',
+    ]
+    assert capsys.readouterr().out == (
+        'Accepted Do_Not_Reply@email.meta.com\n'
+        'Skipped noreply@email.meta.com: No one-click\n'
+        'Accepted notification@email.meta.com\n'
+        'Moved\n'
+    )

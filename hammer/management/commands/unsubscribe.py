@@ -1,13 +1,14 @@
-"""Unsubscribe using one-click endpoint."""
+"""Unsubscribe every sweep scope sender advertising a one-click endpoint."""
 
 from asyncio import run
+from collections import Counter
 from urllib.parse import urlsplit
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from hammer.management.commands.peek_email import fetch_email
-from hammer.management.commands.sweep import sweep_summary
+from hammer.management.commands.sweep import sweep, sweep_summary
 from hammer.one_click import find_unsubscribe_url
 
 
@@ -51,11 +52,21 @@ class Command(BaseCommand):
         run(self.handle_async(email, dry_run=dry_run))
 
     async def handle_async(self, email: str, *, dry_run: bool) -> None:
-        """Unsubscribe and sweep matching mail to Trash in one event loop."""
+        """Unsubscribe the sender, then scope senders that support it, then sweep to Trash."""
         sender, _, subject = email.partition(' ')
+        senders = await sweep(sender, dry_run=True, folder='Trash') or Counter()
         try:
             if result := await unsubscribe(sender, subject, dry_run):
                 print(result)
+            for other in sorted(
+                (address for address in senders if address.casefold() != sender.casefold()),
+                key=str.casefold,
+            ):
+                try:
+                    if result := await unsubscribe(other, '', dry_run):
+                        print(result)
+                except CommandError as error:
+                    print(f'Skipped {other}: {error}')
         except Exception:
             print(await sweep_summary(sender, dry_run=dry_run, folder='Trash'))
             raise
